@@ -9,9 +9,13 @@ import bd.clientes_bd as bd
 
 import requests
 
-from dotenv import load_dotenv
-load_dotenv()
-resend.api_key = os.environ["RESEND_KEY"]
+url_estoque = "http://localhost:8080/graphql"
+# oq nos quer receber
+query_produtos = """
+    query {
+        consultarEstoque { produtos { id titulo autor categoria preco quantidade capa } }
+    }
+"""
 
 class Promocoes: 
     def __init__(self):
@@ -27,11 +31,14 @@ class Promocoes:
         self.caminho_privado = os.path.join(dir_atual, "private_keys", "private_key.der")
 
     def get_produtos(self): # pega os produtos - mudar para consumir graphql do estoque
-        url = "http://localhost:8080/estoque"
         try:
-            response = requests.get(url, timeout=5)
-            if response.status_code == 200:
-                return response.json().get("produtos", [])
+            response = requests.post(url_estoque, json={"query": query_produtos}, timeout=5)
+            response.raise_for_status()
+            corpo = response.json()
+
+            if response.get("erros"):
+                print(f"Estoque retornou erro: {corpo['errors'][0]['message']}")
+                return []
         except Exception as e:
             print(f"Erro ao acessar estoque: {e}")
         return []
@@ -41,17 +48,34 @@ class Promocoes:
         rabbit.binding(self.channel, self.queue_name, binding_keys, "eCommerce")
         rabbit.consumir(self.channel, self.queue_name, self.callback, self.caminho_publico)
 
-    def gera_promocoes(self, email, categorias):
-        candidatos = [produto for produto in self.get_produtos()
-                    if produto["categoria"].lower() in categorias and produto["quantidade"] > 0]
+    def publicar_evento(self, mensagem, routing_key):
+        conn, ch = rabbit.conectar()
+        try:
+            rabbit.exchange_ecommercie(ch)
+            rabbit.publicar(ch, self.servico, self.caminho_privado, "eCommerce", routing_key, mensagem)
+        finally:
+            try:
+                conn.close()
+            except Exception:
+                pass
+
+    def gera_promocoes(self, produtos, categoria, emails):
+        candidatos = [produto for produto in produtos
+                    if produto["categoria"].lower() in categoria and produto["quantidade"] > 0]
         
         if not candidatos:
             return
 
         livro = random.choice(candidatos)
         desconto = random.randint(20, 80)
-        self.envia_email(email, livro["titulo"], desconto, livro["categoria"])
 
+        promocao = {
+            "categoria": categoria,
+            "titulo": livro["titulo"],
+            "desconto": desconto,
+            "emails": emails,
+        }
+        self.publicar_evento(promocao, "promocao.gerada")
 
     def callback(self, ch, chave, dados): # precisa registrar email ainda?]
         email = dados["email"]
@@ -68,16 +92,32 @@ class Promocoes:
             else:
                 bd.apaga_registro(email, None)  
 
+    def envio_periodico(self, intervalo_segundos=30):
+        while True:
+            time.sleep(intervalo_segundos)
+            try:
+                por_categoria = {}
+                for email, categoria in bd.interesses():  
+                    por_categoria.setdefault(categoria.lower(), []).append(email)
+
+                if not por_categoria:
+                    continue
+
+                produtos = self.get_produtos()
+                for categoria, emails in por_categoria.items():
+                    self.gera_promocao(produtos, categoria, emails)
+                    time.sleep(0.5)
+            except Exception as e:
+                print(f"Erro ao gerar promoções: {e}")  
 def main(): 
     promocoes = Promocoes()
     
-    # thread_loop = threading.Thread(
-    #     target=promocoes.envio_periodico, 
-    #     args=(60,), 
-    #     daemon=True
-    # )
-
-    # thread_loop.start()
+    thread_loop = threading.Thread(
+        target=promocoes.envio_periodico, 
+        args=(60,), 
+        daemon=True
+    )
+    thread_loop.start()
     promocoes.consumir_evento()
 
 if __name__ == "__main__":
