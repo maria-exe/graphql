@@ -8,7 +8,6 @@ import shared.rabbitmq as rabbit
 import bd.clientes_bd as bd
 
 import requests
-import resend
 
 from dotenv import load_dotenv
 load_dotenv()
@@ -27,7 +26,7 @@ class Promocoes:
         self.caminho_publico = os.path.join(dir_atual, "public_keys")
         self.caminho_privado = os.path.join(dir_atual, "private_keys", "private_key.der")
 
-    def get_produtos(self): # pega os produtos
+    def get_produtos(self): # pega os produtos - mudar para consumir graphql do estoque
         url = "http://localhost:8080/estoque"
         try:
             response = requests.get(url, timeout=5)
@@ -38,7 +37,7 @@ class Promocoes:
         return []
     
     def consumir_evento(self):
-        binding_keys = ["interesse.promocao", "interesse.cancelado"] # routing para cancelar interesse
+        binding_keys = ["interesse.promocao", "interesse.cancelado"]
         rabbit.binding(self.channel, self.queue_name, binding_keys, "eCommerce")
         rabbit.consumir(self.channel, self.queue_name, self.callback, self.caminho_publico)
 
@@ -54,7 +53,7 @@ class Promocoes:
         self.envia_email(email, livro["titulo"], desconto, livro["categoria"])
 
 
-    def callback(self, ch, chave, dados):
+    def callback(self, ch, chave, dados): # precisa registrar email ainda?]
         email = dados["email"]
         categorias = dados.get("categorias") 
 
@@ -69,51 +68,16 @@ class Promocoes:
             else:
                 bd.apaga_registro(email, None)  
 
-    def envia_email(self, receiver, livro, desconto, categoria):
-        caminho = os.path.join(os.path.dirname(__file__), "email.html")
-        with open(caminho, "r", encoding="utf-8") as f:
-            html = f.read()
-
-        html = html.replace("{livro}", str(livro))
-        html = html.replace("{desconto}", str(desconto))
-        
-        params: resend.Emails.SendParams = {
-        "from": "Página Sete <onboarding@resend.dev>",
-        "to": [receiver],
-        "subject": f"Promoção para livros de {categoria}!",
-        "html": html,
-        }
-
-        try:
-            email = resend.Emails.send(params)
-            print(email)
-        except Exception as error:
-            print(error)
-
-    def envio_periodico(self, intervalo_segundos=30):
-        while True:
-            time.sleep(intervalo_segundos)
-            try:
-                por_email = {}
-                for email, categoria in bd.interesses(): # emails e interesses do bd  
-                    por_email.setdefault(email, []).append(categoria)
-
-                for email, categorias in por_email.items():
-                    self.gera_promocoes(email, categorias) # envio de emails
-                    time.sleep(0.5)                           
-            except Exception as e:
-                return
-
 def main(): 
     promocoes = Promocoes()
     
-    thread_loop = threading.Thread(
-        target=promocoes.envio_periodico, 
-        args=(60,), 
-        daemon=True
-    )
+    # thread_loop = threading.Thread(
+    #     target=promocoes.envio_periodico, 
+    #     args=(60,), 
+    #     daemon=True
+    # )
 
-    thread_loop.start()
+    # thread_loop.start()
     promocoes.consumir_evento()
 
 if __name__ == "__main__":

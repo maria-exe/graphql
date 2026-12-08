@@ -55,13 +55,7 @@ class CancelaInteresse(BaseModel):
     email: str
     categorias: list[str] = []
 
-# verifica validade do email
-def valida_email(email): 
-    padrao = r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$'
-    if (re.match(padrao, email)):
-        return True
-    else:
-        return False
+
     
 # Endpoints das API
 # consulta produtos do endpoint de estoque
