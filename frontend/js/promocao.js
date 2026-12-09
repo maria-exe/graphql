@@ -16,9 +16,7 @@ const MUTATION_CANCELAR = `
 
 const SUBSCRIPTION_PROMOCAO = `
   subscription Promocao($email: String!) {
-    promocaoGerada(email: $email) {
-      categoria titulo autor capa preco desconto precoPromocional
-    }
+    promocaoGerada(email: $email) { categoria titulo desconto }
   }`;
 
 let encerrarPromocoes = null;

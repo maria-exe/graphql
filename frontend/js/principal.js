@@ -1,12 +1,12 @@
 const QUERY_PRODUTOS = `
   query {
-    produtosDisponiveis { id titulo autor categoria preco quantidade capa }
+    livros { id titulo autor categoria preco quantidade capa }
   }`;
 
 // consulta GraphQL ao gateway
 async function getProdutos() {
   const dados = await gql(QUERY_PRODUTOS);
-  return dados.produtosDisponiveis || [];
+  return dados.livros || [];
 }
 
 async function carregarCatalogo() {

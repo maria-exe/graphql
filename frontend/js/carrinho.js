@@ -10,9 +10,8 @@ const btnAbrir = document.getElementById("abrir-carrinho");
 const btnFechar = document.getElementById("fechar-carrinho");
 const btnFinalizar = document.getElementById("finalizar-pedido");
  
-// mutation GraphQL para criar pedido
 const MUTATION_CRIAR_PEDIDO = `
-  mutation CriarPedido($produtos: [ItemPedidoInput!]!) {
+  mutation CriarPedido($produtos: [PedidoInput!]!) {
     criarPedido(produtos: $produtos) { idPedido status }
   }`;
  
