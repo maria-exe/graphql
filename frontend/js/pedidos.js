@@ -24,21 +24,36 @@ const avisosEl = document.getElementById("avisos");
 const pedidos = new Map();
 const streams = new Map(); 
 
-// recebe o sse do gateaway
+const SUBSCRIPTION_PEDIDO = `
+  subscription PedidoAtualizado($idPedido: String!) {
+    pedidoAtualizado(idPedido: $idPedido) {
+      idPedido evento status urlPagamento notaFiscal
+    }
+  }`;
+
+const MUTATION_CANCELAR_PEDIDO = `
+  mutation CancelarPedido($idPedido: String!) {
+    cancelarPedido(idPedido: $idPedido)
+  }`;
+
+// assina as mudancas de estado do pedido (GraphQL Subscription)
 function abrirStream(idPedido) {
   if (streams.has(idPedido)) return;
 
-  const fonte = new EventSource(`${baseUrl}/sse/${encodeURIComponent(idPedido)}`);
-  fonte.onmessage = (e) => aplicarStatus(idPedido, e.data.replace(/^data:\s*/, ""));
-  fonte.onerror = () => console.warn(`SSE do pedido ${idPedido} desconectado`);
-  streams.set(idPedido, fonte);
+  const encerrar = gqlSubscribe(
+    SUBSCRIPTION_PEDIDO,
+    { idPedido },
+    (dados) => aplicarStatus(idPedido, dados.pedidoAtualizado),
+    (erro) => console.warn(`Subscription do pedido ${idPedido}:`, erro)
+  );
+  streams.set(idPedido, encerrar);
 }
 
 // funcoes de frontend
 function fecharStream(idPedido) {
   const fonte = streams.get(idPedido);
   if (fonte) {
-    fonte.close();
+    fonte();
     streams.delete(idPedido);
   }
 } 
@@ -60,17 +75,9 @@ function carregarPedidos() {
   }
 }
 
-function interpretarStatus(bruto) {
-  let dados;
-  try {
-    dados = JSON.parse(bruto);
-  } catch {
-    dados = { status: bruto };
-  }
-  if (typeof dados !== "object" || dados === null) dados = { status: String(dados) };
-
+function interpretarStatus(dados) {
   const chave = String(dados.evento || dados.status || "").toLowerCase();
-  const r = { url: dados.url_pagamento || null, nota: dados.nota_fiscal || null };
+  const r = { url: dados.urlPagamento || null, nota: dados.notaFiscal || null };
 
   if (chave.includes("estoque.indisponivel") || chave.includes("estoque indisponivel")) {
     r.final = "estoque_indisponivel";
@@ -88,11 +95,11 @@ function interpretarStatus(bruto) {
   return r;
 }
 
-function aplicarStatus(idPedido, bruto) {
+function aplicarStatus(idPedido, dados) {
   const p = pedidos.get(idPedido);
   if (!p || p.final) return;
 
-  const r = interpretarStatus(bruto);
+  const r = interpretarStatus(dados);
   let mudou = false;
 
   if (r.url && r.url !== p.urlPagamento) {
@@ -134,8 +141,7 @@ async function cancelarPedido(p, botao) {
 
   botao.disabled = true;
   try {
-    const resp = await fetch(`${baseUrl}/pedido/cancela/${encodeURIComponent(p.id)}`, { method: "DELETE" });
-    if (!resp.ok) throw new Error(`Erro ${resp.status}`);
+    await gql(MUTATION_CANCELAR_PEDIDO, { idPedido: p.id });
 
     p.final = "cancelado";
     fecharStream(p.id);

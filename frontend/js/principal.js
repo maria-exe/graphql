@@ -1,13 +1,12 @@
-const baseUrl = "http://localhost:8000"; 
+const QUERY_PRODUTOS = `
+  query {
+    produtosDisponiveis { id titulo autor categoria preco quantidade capa }
+  }`;
 
-// funcoes que comunicam com o Gateaway
+// consulta GraphQL ao gateway
 async function getProdutos() {
-  const resp = await fetch(`${baseUrl}/produtos`);  
-  if (!resp.ok) {
-    throw new Error(`Erro de requisição: ${resp.status}`);
-  }
-  const dados = await resp.json();
-  return dados.produtos || [];
+  const dados = await gql(QUERY_PRODUTOS);
+  return dados.produtosDisponiveis || [];
 }
 
 async function carregarCatalogo() {

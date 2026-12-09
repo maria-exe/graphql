@@ -36,9 +36,11 @@ class Promocoes:
             response.raise_for_status()
             corpo = response.json()
 
-            if response.get("erros"):
+            if corpo.get("errors"):
                 print(f"Estoque retornou erro: {corpo['errors'][0]['message']}")
                 return []
+
+            return corpo["data"]["consultarEstoque"]["produtos"]
         except Exception as e:
             print(f"Erro ao acessar estoque: {e}")
         return []
@@ -59,9 +61,9 @@ class Promocoes:
             except Exception:
                 pass
 
-    def gera_promocoes(self, produtos, categoria, emails):
+    def gera_promocao(self, produtos, categoria, emails):
         candidatos = [produto for produto in produtos
-                    if produto["categoria"].lower() in categoria and produto["quantidade"] > 0]
+                    if produto["categoria"].lower() == categoria and produto["quantidade"] > 0]
         
         if not candidatos:
             return
@@ -109,12 +111,14 @@ class Promocoes:
                     time.sleep(0.5)
             except Exception as e:
                 print(f"Erro ao gerar promoções: {e}")  
+
+
 def main(): 
     promocoes = Promocoes()
     
     thread_loop = threading.Thread(
         target=promocoes.envio_periodico, 
-        args=(60,), 
+        args=(15,), 
         daemon=True
     )
     thread_loop.start()
