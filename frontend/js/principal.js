@@ -91,16 +91,4 @@ function lerQuantidade(input, estoque) {
   if (isNaN(valor) || valor < 1) return 1;
   return Math.min(valor, estoque);
 }
-
-function adicionarAoCarrinho(produto, quantidade) {
-  const item = carrinho.find(i => i.produto.id === produto.id);
-
-  if (item) {
-    item.quantidade = Math.min(item.quantidade + quantidade, produto.quantidade);
-  } else {
-    carrinho.push({ produto, quantidade });
-  }
-  console.log(carrinho);
-}
-
 carregarCatalogo();

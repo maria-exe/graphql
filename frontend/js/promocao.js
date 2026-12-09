@@ -76,11 +76,6 @@ function mostrarPromocao(p) {
   const titulo = document.createElement("strong");
   titulo.textContent = `Promoção de ${p.categoria}: ${p.desconto}% off!`;
 
-  const livro = document.createElement("p");
-  livro.textContent = p.precoPromocional != null
-    ? `${p.titulo} por ${formatarPreco(p.precoPromocional)}`
-    : p.titulo;
-
   aviso.append(titulo, livro);
   containerAvisos().appendChild(aviso);
   setTimeout(() => aviso.remove(), 10000);
